@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<h2 class="sr-only">Fridge Chef — enter ingredients you have at home and get a recipe suggestion powered by Claude.</h2>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);color:var(--color-text-primary);background:transparent;padding:1.25rem;max-width:660px;margin:0 auto}
+h1{font-size:22px;font-weight:500;margin-bottom:4px}
+.subtitle{font-size:14px;color:var(--color-text-secondary);margin-bottom:1.5rem}
+.input-card{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1.25rem;margin-bottom:1rem}
+.input-label{font-size:13px;color:var(--color-text-secondary);margin-bottom:.5rem}
+textarea{width:100%;font-family:inherit;font-size:14px;min-height:90px;resize:vertical;border-radius:var(--border-radius-md);padding:.625rem .75rem;border:0.5px solid var(--color-border-secondary);background:var(--color-background-secondary);color:var(--color-text-primary);line-height:1.6}
+textarea:focus{outline:none;border-color:var(--color-border-primary)}
+textarea::placeholder{color:var(--color-text-tertiary)}
+.btn-row{display:flex;gap:8px;margin-top:.875rem}
+.btn{display:flex;align-items:center;gap:6px;padding:9px 18px;border-radius:var(--border-radius-md);cursor:pointer;font-size:14px;font-weight:500;border:0.5px solid var(--color-border-secondary);background:transparent;color:var(--color-text-primary);transition:background .15s,opacity .15s}
+.btn:hover{background:var(--color-background-secondary)}
+.btn.primary{background:#1D9E75;color:#fff;border-color:#1D9E75}
+.btn.primary:hover{background:#0F6E56;border-color:#0F6E56}
+.btn.surprise{background:#534AB7;color:#fff;border-color:#534AB7}
+.btn.surprise:hover{background:#3C3489;border-color:#3C3489}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.loading{display:none;align-items:center;gap:10px;padding:1.5rem;color:var(--color-text-secondary);font-size:14px}
+.loading.show{display:flex}
+.spinner{width:18px;height:18px;border:2px solid var(--color-border-secondary);border-top-color:#1D9E75;border-radius:50%;animation:spin .7s linear infinite;flex-shrink:0}
+@keyframes spin{to{transform:rotate(360deg)}}
+.result{display:none;background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);overflow:hidden;margin-top:.25rem}
+.result.show{display:block}
+.result-hero{background:linear-gradient(135deg,#1D9E75 0%,#085041 100%);padding:1.5rem;color:#fff}
+.dish-name{font-size:20px;font-weight:500;margin-bottom:4px}
+.dish-tag{font-size:12px;opacity:.8}
+.result-body{padding:1.25rem}
+.section{margin-bottom:1.25rem}
+.section:last-child{margin-bottom:0}
+.sec-label{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.06em;color:var(--color-text-secondary);margin-bottom:.625rem;display:flex;align-items:center;gap:6px}
+.ing-grid{display:flex;flex-wrap:wrap;gap:6px}
+.pill{font-size:12px;padding:4px 10px;border-radius:20px}
+.pill.have{background:#E1F5EE;color:#085041}
+.pill.need{background:#FAEEDA;color:#633806}
+.steps ol{padding-left:1.25rem;display:flex;flex-direction:column;gap:.625rem}
+.steps li{font-size:14px;line-height:1.65;color:var(--color-text-primary)}
+.steps li::marker{font-weight:500;color:var(--color-text-secondary)}
+.error{display:none;background:#FCEBEB;border:0.5px solid #F09595;border-radius:var(--border-radius-md);padding:.875rem 1rem;font-size:13px;color:#501313;margin-top:.5rem}
+.error.show{display:block}
+.creative-badge{display:none;background:#EEEDFE;color:#26215C;font-size:11px;padding:3px 10px;border-radius:20px;font-weight:500}
+.creative-badge.show{display:inline-flex;align-items:center;gap:4px;margin-left:8px}
+</style>
+
+<h1><i class="ti ti-chef-hat" aria-hidden="true" style="font-size:22px;vertical-align:-2px;margin-right:6px"></i>Fridge Chef</h1>
+<p class="subtitle">Tell me what's in your fridge and I'll cook up a recipe.</p>
+
+<div class="input-card">
+  <div class="input-label">What ingredients do you have?</div>
+  <textarea id="ingredients" placeholder="e.g. eggs, butter, onion, garlic, cheddar cheese, tomatoes, pasta, chicken breast…"></textarea>
+  <div class="btn-row">
+    <button class="btn primary" id="cookBtn" onclick="getRecipe(false)">
+      <i class="ti ti-tools-kitchen-2" aria-hidden="true"></i> Find a dish
+    </button>
+    <button class="btn surprise" id="surpriseBtn" onclick="getRecipe(true)">
+      <i class="ti ti-sparkles" aria-hidden="true"></i> Surprise me
+    </button>
+  </div>
+</div>
+
+<div class="error" id="errBox"></div>
+<div class="loading" id="loadBox"><div class="spinner"></div><span id="loadMsg">Finding the perfect dish…</span></div>
+
+<div class="result" id="resultBox">
+  <div class="result-hero" id="heroArea">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div>
+        <div class="dish-name" id="dishName"></div>
+        <div class="dish-tag" id="dishTag"></div>
+      </div>
+      <span class="creative-badge" id="creativeBadge"><i class="ti ti-sparkles" aria-hidden="true"></i> Creative pick</span>
+    </div>
+  </div>
+  <div class="result-body">
+    <div class="section">
+      <div class="sec-label"><i class="ti ti-circle-check" aria-hidden="true" style="font-size:14px"></i> Ingredients you have</div>
+      <div class="ing-grid" id="haveList"></div>
+    </div>
+    <div class="section" id="needSection">
+      <div class="sec-label"><i class="ti ti-shopping-cart" aria-hidden="true" style="font-size:14px"></i> You'll also need</div>
+      <div class="ing-grid" id="needList"></div>
+    </div>
+    <div class="section steps">
+      <div class="sec-label"><i class="ti ti-list-numbers" aria-hidden="true" style="font-size:14px"></i> Instructions</div>
+      <ol id="stepList"></ol>
+    </div>
+  </div>
+</div>
+
+<script>
+async function getRecipe(creative) {
+  const raw = document.getElementById('ingredients').value.trim();
+  if (!raw) { showErr('Please enter some ingredients first.'); return; }
+  hideErr();
+  setLoading(true, creative ? 'Thinking outside the fridge…' : 'Finding the perfect dish…');
+  setButtons(true);
+
+  const prompt = creative
+    ? `You are a creative chef. The user has these ingredients: ${raw}
+
+Suggest ONE surprising, creative, or fusion dish they can make using MOSTLY these ingredients. Be imaginative — unexpected combinations, global twists, or elevated takes on classics.
+
+Respond ONLY with a valid JSON object, no markdown, no extra text:
+{
+  "name": "Dish name",
+  "tagline": "One short appetising sentence (max 12 words)",
+  "using": ["ingredient1", "ingredient2"],
+  "extras": ["extra1", "extra2"],
+  "steps": ["Step 1 text", "Step 2 text"]
+}`
+    : `You are a practical home chef. The user has these ingredients: ${raw}
+
+Suggest ONE delicious, practical dish they can make using MOSTLY these ingredients. Minimise extra ingredients needed.
+
+Respond ONLY with a valid JSON object, no markdown, no extra text:
+{
+  "name": "Dish name",
+  "tagline": "One short appetising sentence (max 12 words)",
+  "using": ["ingredient1", "ingredient2"],
+  "extras": ["extra1", "extra2"],
+  "steps": ["Step 1 text", "Step 2 text"]
+}`;
+
+  try {
+    const res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'claude-sonnet-4-20250514',
+        max_tokens: 1000,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await res.json();
+    const text = data.content?.map(b => b.text || '').join('').replace(/```json|```/g,'').trim();
+    const recipe = JSON.parse(text);
+    renderRecipe(recipe, creative);
+  } catch(e) {
+    showErr('Something went wrong fetching your recipe. Please try again.');
+  } finally {
+    setLoading(false);
+    setButtons(false);
+  }
+}
+
+function renderRecipe(r, creative) {
+  document.getElementById('dishName').textContent = r.name || 'Your Dish';
+  document.getElementById('dishTag').textContent = r.tagline || '';
+  document.getElementById('heroArea').style.background = creative
+    ? 'linear-gradient(135deg,#534AB7 0%,#26215C 100%)'
+    : 'linear-gradient(135deg,#1D9E75 0%,#085041 100%)';
+  const cb = document.getElementById('creativeBadge');
+  creative ? cb.classList.add('show') : cb.classList.remove('show');
+
+  const haveList = document.getElementById('haveList');
+  haveList.innerHTML = (r.using||[]).map(i=>`<span class="pill have">${esc(i)}</span>`).join('');
+
+  const needSec = document.getElementById('needSection');
+  const needList = document.getElementById('needList');
+  if(r.extras && r.extras.length) {
+    needList.innerHTML = r.extras.map(i=>`<span class="pill need">${esc(i)}</span>`).join('');
+    needSec.style.display='block';
+  } else {
+    needSec.style.display='none';
+  }
+
+  const stepList = document.getElementById('stepList');
+  stepList.innerHTML = (r.steps||[]).map(s=>`<li>${esc(s)}</li>`).join('');
+
+  document.getElementById('resultBox').classList.add('show');
+  document.getElementById('resultBox').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function esc(s){const d=document.createElement('div');d.textContent=String(s);return d.innerHTML}
+function showErr(msg){const e=document.getElementById('errBox');e.textContent=msg;e.classList.add('show')}
+function hideErr(){document.getElementById('errBox').classList.remove('show')}
+function setLoading(on,msg=''){
+  const l=document.getElementById('loadBox');
+  on ? l.classList.add('show') : l.classList.remove('show');
+  if(msg) document.getElementById('loadMsg').textContent=msg;
+}
+function setButtons(dis){
+  document.getElementById('cookBtn').disabled=dis;
+  document.getElementById('surpriseBtn').disabled=dis;
+}
+</script>
